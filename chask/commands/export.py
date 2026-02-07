@@ -1,0 +1,104 @@
+"""Export command for Chask."""
+
+import json
+from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from . import register_command
+
+if TYPE_CHECKING:
+    from ..shell import Shell
+
+
+@register_command("export", "Export current chat (md/json/txt)")
+async def cmd_export(shell: "Shell", args: list[str]) -> None:
+    """Export the current chat to a file."""
+    if not shell.current_chat:
+        shell.console.print_error("No active chat to export.")
+        return
+
+    format_type = args[0].lower() if args else "md"
+    if format_type not in ("md", "json", "txt"):
+        shell.console.print_error("Format must be: md, json, or txt")
+        return
+
+    chat = shell.current_chat
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    safe_title = "".join(c if c.isalnum() or c in "-_ " else "_" for c in chat.title)
+    filename = f"chask_{safe_title[:30]}_{timestamp}.{format_type}"
+    filepath = Path.cwd() / filename
+
+    if format_type == "md":
+        content = _export_markdown(chat)
+    elif format_type == "json":
+        content = _export_json(chat)
+    else:
+        content = _export_text(chat)
+
+    filepath.write_text(content, encoding="utf-8")
+    shell.console.print_success(f"Chat exported to: {filepath}")
+
+
+def _export_markdown(chat) -> str:
+    """Export chat as Markdown."""
+    lines = [
+        f"# {chat.title}",
+        "",
+        f"**Provider:** {chat.provider}/{chat.model}",
+        f"**Created:** {chat.created_at.strftime('%Y-%m-%d %H:%M')}",
+        "",
+        "---",
+        "",
+    ]
+
+    for msg in chat.messages:
+        if msg.role == "user":
+            lines.append(f"## User\n\n{msg.content}\n")
+        elif msg.role == "assistant":
+            lines.append(f"## Assistant\n\n{msg.content}\n")
+        elif msg.role == "system":
+            lines.append(f"## System\n\n{msg.content}\n")
+
+    return "\n".join(lines)
+
+
+def _export_json(chat) -> str:
+    """Export chat as JSON."""
+    data = {
+        "id": chat.id,
+        "title": chat.title,
+        "provider": chat.provider,
+        "model": chat.model,
+        "created_at": chat.created_at.isoformat(),
+        "updated_at": chat.updated_at.isoformat(),
+        "messages": [
+            {
+                "role": msg.role,
+                "content": msg.content,
+                "timestamp": msg.timestamp.isoformat()
+            }
+            for msg in chat.messages
+        ]
+    }
+    return json.dumps(data, indent=2, ensure_ascii=False)
+
+
+def _export_text(chat) -> str:
+    """Export chat as plain text."""
+    lines = [
+        f"Chat: {chat.title}",
+        f"Provider: {chat.provider}/{chat.model}",
+        f"Created: {chat.created_at.strftime('%Y-%m-%d %H:%M')}",
+        "",
+        "=" * 40,
+        "",
+    ]
+
+    for msg in chat.messages:
+        role = msg.role.upper()
+        lines.append(f"[{role}]")
+        lines.append(msg.content)
+        lines.append("")
+
+    return "\n".join(lines)
