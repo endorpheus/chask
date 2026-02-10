@@ -110,6 +110,29 @@ def parse_ids(args: list[str]) -> list[int]:
     return ids
 
 
+@register_command("fork", "Fork a chat to branch the conversation")
+async def cmd_fork(shell: "Shell", args: list[str]) -> None:
+    """Fork a chat, copying all messages into a new chat."""
+    if args:
+        chat_id = parse_int(args[0])
+        if chat_id is None:
+            shell.console.print_error("Invalid chat ID.")
+            return
+    elif shell.current_chat:
+        chat_id = shell.current_chat.id
+    else:
+        shell.console.print_error("No active chat. Usage: /fork [id]")
+        return
+
+    forked = shell.db.fork_chat(chat_id, shell.config.provider, shell.config.model)
+    if not forked:
+        shell.console.print_error(f"Chat {chat_id} not found.")
+        return
+
+    shell.current_chat = forked
+    shell.console.print_success(f"Forked chat {chat_id} → new chat {forked.id}: {forked.title}")
+
+
 @register_command("delete", "Delete chats (supports: /delete 1 2 3, /delete 1-5, /delete all)")
 async def cmd_delete(shell: "Shell", args: list[str]) -> None:
     """Delete one or more chats."""

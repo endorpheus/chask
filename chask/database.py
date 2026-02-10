@@ -228,6 +228,55 @@ class Database:
                 timestamp=now
             )
 
+    def fork_chat(self, chat_id: int, provider: str, model: str) -> Chat | None:
+        """Fork a chat by creating a copy with all its messages."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM chats WHERE id = ?", (chat_id,)
+            ).fetchone()
+            if not row:
+                return None
+
+            now = datetime.now()
+            original_title = row["title"]
+            new_title = f"Fork of {original_title}"
+
+            cursor = conn.execute(
+                "INSERT INTO chats (title, provider, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                (new_title, provider, model, now, now)
+            )
+            new_chat_id = cursor.lastrowid
+
+            messages_rows = conn.execute(
+                "SELECT role, content, timestamp FROM messages WHERE chat_id = ? ORDER BY timestamp",
+                (chat_id,)
+            ).fetchall()
+
+            messages = []
+            for m in messages_rows:
+                msg_cursor = conn.execute(
+                    "INSERT INTO messages (chat_id, role, content, timestamp) VALUES (?, ?, ?, ?)",
+                    (new_chat_id, m["role"], m["content"], m["timestamp"])
+                )
+                messages.append(Message(
+                    id=msg_cursor.lastrowid,
+                    chat_id=new_chat_id,
+                    role=m["role"],
+                    content=m["content"],
+                    timestamp=m["timestamp"] if isinstance(m["timestamp"], datetime)
+                    else datetime.fromisoformat(m["timestamp"])
+                ))
+
+            return Chat(
+                id=new_chat_id,
+                title=new_title,
+                provider=provider,
+                model=model,
+                created_at=now,
+                updated_at=now,
+                messages=messages
+            )
+
     def get_messages(self, chat_id: int) -> list[Message]:
         """Get all messages for a chat."""
         with self._connect() as conn:
