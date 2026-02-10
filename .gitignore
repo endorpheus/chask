@@ -45,6 +45,9 @@ htmlcov/
 .env
 *.local
 
+# Exports
+exports/
+
 # OS
 .DS_Store
 Thumbs.db
